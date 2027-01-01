@@ -257,6 +257,10 @@ describe("marketplace export コマンド", () => {
     const marketplaceDef = createMarketplaceDef(["plugin-ok", "plugin-fail"]);
 
     vi.mocked(loadMarketplaceDefinition).mockResolvedValue(marketplaceDef);
+    vi.mocked(generateMarketplaceJson).mockReturnValue({
+      file: { path: "marketplace.json", content: '{"name":"test"}' },
+      errors: [],
+    });
     vi.mocked(loadPluginDefinition).mockResolvedValue({
       name: "plugin-fail",
       skills: [],
@@ -304,6 +308,10 @@ describe("marketplace export コマンド", () => {
     const marketplaceDef = createMarketplaceDef(["broken-plugin"]);
 
     vi.mocked(loadMarketplaceDefinition).mockResolvedValue(marketplaceDef);
+    vi.mocked(generateMarketplaceJson).mockReturnValue({
+      file: { path: "marketplace.json", content: '{"name":"test"}' },
+      errors: [],
+    });
     vi.mocked(loadPluginDefinition).mockRejectedValue(
       new Error("plugin.ts の読み込みに失敗しました"),
     );
