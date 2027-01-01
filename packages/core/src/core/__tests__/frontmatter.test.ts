@@ -30,6 +30,45 @@ describe("serializeFrontmatter", () => {
     expect(result).toBe("---\ntools:\n  - Read\n  - Write\n---");
   });
 
+  it("quotes array items that start with YAML indicators", () => {
+    const result = serializeFrontmatter({
+      paths: ["**/*.ts", "*.md", "{src,lib}/**"],
+    });
+    expect(result).toBe(
+      '---\npaths:\n  - "**/*.ts"\n  - "*.md"\n  - "{src,lib}/**"\n---',
+    );
+  });
+
+  it("quotes array items containing colon+space or space+hash", () => {
+    const result = serializeFrontmatter({
+      tools: ["Bash(echo a: b)", "a #b"],
+    });
+    expect(result).toBe('---\ntools:\n  - "Bash(echo a: b)"\n  - "a #b"\n---');
+  });
+
+  it("quotes array items that YAML would read as non-strings", () => {
+    const result = serializeFrontmatter({
+      items: ["true", "null", "123", "", " x"],
+    });
+    expect(result).toBe(
+      '---\nitems:\n  - "true"\n  - "null"\n  - "123"\n  - ""\n  - " x"\n---',
+    );
+  });
+
+  it("escapes quotes and backslashes in quoted array items", () => {
+    const result = serializeFrontmatter({ items: ['"a"\\b'] });
+    expect(result).toBe('---\nitems:\n  - "\\"a\\"\\\\b"\n---');
+  });
+
+  it("leaves array items unquoted when plain YAML reads them correctly", () => {
+    const result = serializeFrontmatter({
+      paths: ["src/**/*.ts", "Bash(git:*)", "docs/{a,b}.md", "a#b"],
+    });
+    expect(result).toBe(
+      "---\npaths:\n  - src/**/*.ts\n  - Bash(git:*)\n  - docs/{a,b}.md\n  - a#b\n---",
+    );
+  });
+
   it("omits empty arrays", () => {
     const result = serializeFrontmatter({ tools: [] });
     expect(result).toBe("---\n---");
