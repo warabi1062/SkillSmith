@@ -12,7 +12,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { exportPlugin } from "../exporter.server";
-import { ERROR_CODES, FILE_PATHS } from "../../types/constants";
+import { ERROR_CODES, FILE_PATHS, SKILL_TYPES } from "../../types/constants";
 import type { LoadedPluginDefinition } from "../../types/loaded";
 
 describe("exportPlugin", () => {
@@ -159,6 +159,73 @@ describe("exportPlugin", () => {
 
     expect(result.success).toBe(true);
     expect(result.validationErrors).toEqual([]);
+  });
+
+  describe("同じパスのファイルが2つ生成されるとき", () => {
+    it("同じ name のスキルが2つあれば、何も書き出さずに DUPLICATE_FILE_PATH で失敗すること", async () => {
+      const plugin: LoadedPluginDefinition = {
+        name: "dup-skills",
+        skills: [
+          {
+            name: "my-worker",
+            skillType: SKILL_TYPES.WORKER,
+            description: "1つ目",
+            workerSteps: [{ id: "1", title: "実行", body: "実行する" }],
+            files: [],
+          },
+          {
+            name: "my-worker",
+            skillType: SKILL_TYPES.WORKER,
+            description: "2つ目",
+            workerSteps: [{ id: "1", title: "実行", body: "実行する" }],
+            files: [],
+          },
+        ],
+      };
+
+      const result = await exportPlugin(plugin, { targetDir, overwrite: true });
+
+      expect(result.success).toBe(false);
+      expect(result.writtenFiles).toHaveLength(0);
+      expect(result.validationErrors.map((e) => e.code)).toEqual([
+        ERROR_CODES.DUPLICATE_FILE_PATH,
+      ]);
+      expect(result.errors).toContainEqual(
+        expect.stringContaining(
+          "Duplicate file path: skills/my-worker/SKILL.md",
+        ),
+      );
+      expect(await readdir(targetDir)).toHaveLength(0);
+    });
+
+    it("サポートファイルの filename が SKILL.md なら、何も書き出さずに DUPLICATE_FILE_PATH で失敗すること", async () => {
+      const plugin: LoadedPluginDefinition = {
+        name: "support-skill-md",
+        skills: [
+          {
+            name: "my-worker",
+            skillType: SKILL_TYPES.WORKER,
+            description: "worker",
+            workerSteps: [{ id: "1", title: "実行", body: "実行する" }],
+            files: [{ filename: "SKILL.md", content: "上書きする中身" }],
+          },
+        ],
+      };
+
+      const result = await exportPlugin(plugin, { targetDir, overwrite: true });
+
+      expect(result.success).toBe(false);
+      expect(result.writtenFiles).toHaveLength(0);
+      expect(result.validationErrors.map((e) => e.code)).toEqual([
+        ERROR_CODES.DUPLICATE_FILE_PATH,
+      ]);
+      expect(result.errors).toContainEqual(
+        expect.stringContaining(
+          "Duplicate file path: skills/my-worker/SKILL.md",
+        ),
+      );
+      expect(await readdir(targetDir)).toHaveLength(0);
+    });
   });
 
   describe("上書きコピーが途中で失敗したとき", () => {

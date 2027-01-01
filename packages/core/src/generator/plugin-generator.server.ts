@@ -5,7 +5,10 @@ import type {
   GeneratedFile,
   GenerationValidationError,
 } from "./types";
-import type { ValidatorSkillData } from "./validator.server";
+import {
+  type ValidatorSkillData,
+  validateFilePathUniqueness,
+} from "./validator.server";
 import { generatePluginJson } from "./plugin-json-generator.server";
 import { generateSkillMd } from "./skill-generator.server";
 import { generateAgentMd } from "./agent-generator.server";
@@ -90,6 +93,13 @@ export function generatePlugin(
     files.push(...hooksResult.files);
     validationErrors.push(...hooksResult.errors);
   }
+
+  // 同名スキルやサポートファイル名 SKILL.md などで同じパスのファイルが複数できると、
+  // 書き出し時に後のファイルが前のファイルを黙って上書きしてしまうため、ここでエラーにする
+  validateFilePathUniqueness(
+    { pluginName: pluginDef.name, files, validationErrors },
+    validationErrors,
+  );
 
   // Build skill data for validator
   const validatorSkills: ValidatorSkillData[] = pluginDef.skills.map((s) => ({
