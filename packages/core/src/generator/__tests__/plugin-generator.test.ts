@@ -288,6 +288,43 @@ describe("generatePlugin", () => {
     );
   });
 
+  it("steps で参照したスキルが skills になければ MISSING_DEPENDENCY_TARGET の warning を validationErrors に入れる", () => {
+    const pluginDef = makePluginDef([
+      makeEntryPointSkill({
+        name: "orchestrator",
+        steps: [{ skillName: "my-worker" }],
+        dependencies: ["my-worker"],
+      }),
+    ]);
+
+    const { plugin } = generatePlugin(pluginDef);
+
+    expect(plugin.validationErrors).toEqual([
+      {
+        severity: "warning",
+        code: ERROR_CODES.MISSING_DEPENDENCY_TARGET,
+        message:
+          'Skill "orchestrator" depends on "my-worker" which is not in the same plugin',
+        skillName: "orchestrator",
+      },
+    ]);
+  });
+
+  it("steps で参照したスキルがすべて skills にあれば MISSING_DEPENDENCY_TARGET は出ない", () => {
+    const pluginDef = makePluginDef([
+      makeEntryPointSkill({
+        name: "orchestrator",
+        steps: [{ skillName: "my-worker" }],
+        dependencies: ["my-worker"],
+      }),
+      makeWorkerWithSubAgentSkill(),
+    ]);
+
+    const { plugin } = generatePlugin(pluginDef);
+
+    expect(plugin.validationErrors).toEqual([]);
+  });
+
   it("スキルのバリデーションエラーをプラグインのvalidationErrorsに集約する", () => {
     // Arrange
     const pluginDef = makePluginDef([makeEntryPointSkill({ name: "INVALID" })]);

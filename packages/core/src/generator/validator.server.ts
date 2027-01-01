@@ -119,7 +119,7 @@ export function validateFilePathUniqueness(
  * Reports a warning for each dependency whose target skill is not
  * found in the plugin's skill list.
  */
-function validateDependencyTargets(
+export function validateDependencyTargets(
   skills: ValidatorSkillData[],
   errors: GenerationValidationError[],
 ): void {

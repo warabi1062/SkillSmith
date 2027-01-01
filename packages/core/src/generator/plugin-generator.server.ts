@@ -7,6 +7,7 @@ import type {
 } from "./types";
 import {
   type ValidatorSkillData,
+  validateDependencyTargets,
   validateFilePathUniqueness,
 } from "./validator.server";
 import { generatePluginJson } from "./plugin-json-generator.server";
@@ -107,6 +108,10 @@ export function generatePlugin(
     skillType: s.skillType,
     dependencies: s.dependencies,
   }));
+
+  // steps で参照したスキルが skills に入っていないと、SKILL.md が存在しないスキルを呼ぶことになるため、
+  // エクスポートは止めずに warning で知らせる
+  validateDependencyTargets(validatorSkills, validationErrors);
 
   return {
     plugin: {
