@@ -6,6 +6,7 @@ import {
   chmod,
   rm,
   mkdtemp,
+  stat,
 } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -38,6 +39,40 @@ function formatValidationError(error: GenerationValidationError): string {
   const location = error.field ?? error.skillName;
   const prefix = location ? `${location}: ` : "";
   return `${prefix}${error.message} [${error.code}]`;
+}
+
+// Phase 2 で書き込もうとしたファイル。backup があれば上書き前から存在していたファイル
+interface TouchedFile {
+  filePath: string;
+  dest: string;
+  backup?: { path: string; mode: number };
+}
+
+// 書き込もうとしたファイルを書き出す前の状態に戻し、戻せなかったファイルのエラーを返す
+async function rollbackTouchedFiles(
+  touchedFiles: TouchedFile[],
+): Promise<string[]> {
+  const errors: string[] = [];
+  for (const touched of touchedFiles.toReversed()) {
+    try {
+      if (touched.backup) {
+        await copyFile(touched.backup.path, touched.dest);
+        await chmod(touched.dest, touched.backup.mode);
+      } else {
+        await rm(touched.dest, { force: true });
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Unknown error restoring file";
+      const backupNote = touched.backup
+        ? ` (original content is kept at ${touched.backup.path})`
+        : "";
+      errors.push(
+        `${touched.filePath}: Failed to restore after copy failure: ${message}${backupNote}`,
+      );
+    }
+  }
+  return errors;
 }
 
 export async function exportPlugin(
@@ -128,35 +163,62 @@ export async function exportPlugin(
     }
 
     // Phase 2: Copy staged files from temp to target directory
-    const copiedFiles: string[] = [];
+    // 上書きする前の既存ファイルは控えを取っておき、途中で失敗したら書き出す前の状態に戻す
+    const touchedFiles: TouchedFile[] = [];
+    let backupDir: string | undefined;
     try {
       for (const filePath of result.writtenFiles) {
         const src = path.join(tempDir, filePath);
         const dest = path.join(resolvedTargetDir, filePath);
         const destDir = path.dirname(dest);
 
+        const existing = await stat(dest).catch(() => undefined);
+        if (existing?.isFile()) {
+          backupDir ??= await mkdtemp(
+            path.join(tmpdir(), "skillsmith-export-backup-"),
+          );
+          const backupPath = path.join(backupDir, filePath);
+          await mkdir(path.dirname(backupPath), { recursive: true });
+          await copyFile(dest, backupPath);
+          touchedFiles.push({
+            filePath,
+            dest,
+            backup: { path: backupPath, mode: existing.mode & 0o7777 },
+          });
+        } else if (!existing) {
+          touchedFiles.push({ filePath, dest });
+        }
+        // ファイル以外（フォルダなど）が既にある場合は copyFile が失敗し、元の物には手を付けない
+
         await mkdir(destDir, { recursive: true });
         await copyFile(src, dest);
-        copiedFiles.push(dest);
         // copyFile は既存ファイルを上書きしてもモードを引き継がないため、明示的に付与する
         if (executableFiles.has(filePath)) {
           await chmod(dest, EXECUTABLE_FILE_MODE);
         }
       }
     } catch (err) {
-      // Rollback: remove all files that were successfully copied
-      for (const copied of copiedFiles) {
-        await rm(copied, { force: true }).catch(() => {
-          // Best-effort rollback; ignore errors
-        });
-      }
       const message =
         err instanceof Error ? err.message : "Unknown error copying file";
       result.errors.push(
         `Failed to copy files to target directory: ${message}`,
       );
+      // Rollback: 途中まで書かれた可能性のある失敗したファイルも含め、後ろから順に戻す
+      const restoreErrors = await rollbackTouchedFiles(touchedFiles);
+      result.errors.push(...restoreErrors);
+      if (backupDir && restoreErrors.length === 0) {
+        await rm(backupDir, { recursive: true, force: true }).catch(() => {
+          // Best-effort cleanup; ignore errors
+        });
+      }
       result.writtenFiles = [];
       return result;
+    }
+
+    if (backupDir) {
+      await rm(backupDir, { recursive: true, force: true }).catch(() => {
+        // Best-effort cleanup; ignore errors
+      });
     }
 
     result.exportedDir = resolvedTargetDir;
