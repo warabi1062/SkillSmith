@@ -518,4 +518,50 @@ describe("marketplace export コマンド", () => {
       cleanup();
     }
   });
+
+  it("plugins が空の marketplace では成功し、marketplace.json の warning を warnings に含める", async () => {
+    // Arrange
+    registerMarketplaceExportCommand();
+    const { stdoutData, cleanup } = captureProcessOutput();
+    const marketplaceDef = createMarketplaceDef([]);
+
+    vi.mocked(loadMarketplaceDefinition).mockResolvedValue(marketplaceDef);
+    vi.mocked(mkdir).mockResolvedValue(undefined);
+    vi.mocked(writeFile).mockResolvedValue(undefined);
+    // warning の判定は本物の generateMarketplaceJson で行う
+    const actualGenerator = await vi.importActual<
+      typeof import("@warabi1062/skillsmith-core/generator")
+    >("@warabi1062/skillsmith-core/generator");
+    vi.mocked(generateMarketplaceJson).mockImplementation(
+      actualGenerator.generateMarketplaceJson,
+    );
+
+    try {
+      // Act
+      const exitCode = await route(
+        [
+          "marketplace",
+          "export",
+          "./marketplace",
+          "--output",
+          "/tmp/output",
+          "--json",
+        ],
+        noop,
+      );
+
+      // Assert
+      expect(exitCode).toBe(0);
+      const parsed = JSON.parse(stdoutData.join(""));
+      expect(parsed.ok).toBe(true);
+      expect(parsed.data.exportedPlugins).toEqual([]);
+      expect(parsed.data.warnings).toEqual([
+        "marketplace.json: marketplace にプラグインが含まれていません",
+      ]);
+      // warning なので marketplace.json は書き出す
+      expect(writeFile).toHaveBeenCalled();
+    } finally {
+      cleanup();
+    }
+  });
 });
