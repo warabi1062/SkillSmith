@@ -32,7 +32,29 @@ Loads a TypeScript `plugin.ts` file that `default export`s a `PluginDefinition` 
 skillsmith marketplace export <marketplace-dir> --output <dir>
 ```
 
-Walks `marketplace-dir/plugins/*/plugin.ts` and exports every plugin in one run.
+Exports the plugins listed in `marketplace-dir/marketplace.ts` and writes a `marketplace.json` for them in one run.
+
+`marketplace-dir` must contain a `marketplace.ts` that `default export`s a `MarketplaceDefinition` with `name`, `owner.name`, and `plugins`. The command fails if `marketplace.ts` is missing, or if `name` or `owner.name` is empty (checked before anything is written).
+
+```ts
+// marketplace-dir/marketplace.ts
+import type { MarketplaceDefinition } from "@warabi1062/skillsmith-core/types";
+import helloWorld from "./plugins/hello-world/plugin";
+import codeReview from "./plugins/code-review/plugin";
+
+const marketplace: MarketplaceDefinition = {
+  name: "example-marketplace",
+  description: "Example marketplace",
+  owner: { name: "your-name" },
+  plugins: [helloWorld, codeReview],
+};
+
+export default marketplace;
+```
+
+- Only the plugins in the `plugins` array are exported, in that order. A folder under `plugins/` that isn't listed there is not exported.
+- Each listed plugin is loaded from `marketplace-dir/plugins/{name}/plugin.ts`, where `{name}` is the plugin's `name`. Name each plugin folder exactly after its `PluginDefinition` `name`.
+- The output directory gets `plugins/{name}/` for each plugin and `.claude-plugin/marketplace.json`.
 
 ### Launch the local Web viewer
 
