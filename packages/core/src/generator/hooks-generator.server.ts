@@ -1,6 +1,7 @@
 // hooks/hooks.json とスクリプトファイルの生成
 // Claude Code の hooks 仕様に準拠（https://code.claude.com/docs/en/hooks）
 
+import path from "node:path";
 import { isSafeFilename } from "../core/path-validation.server";
 import type { GeneratedFile, GenerationValidationError } from "./types";
 import type { LoadedHookDefinition } from "../types/loaded";
@@ -22,8 +23,9 @@ export interface GenerateHooksResult {
 }
 
 // command 内の "${CLAUDE_PLUGIN_ROOT}/scripts/{name}" 参照からスクリプト名を抜き出す
+// サブフォルダ付きの名前（lib/run.sh など）も "/" を含めたパス全体で取り出す
 const SCRIPT_REF_PATTERN =
-  /\$\{CLAUDE_PLUGIN_ROOT\}"?\/scripts\/([A-Za-z0-9._-]+)/g;
+  /\$\{CLAUDE_PLUGIN_ROOT\}"?\/scripts\/([A-Za-z0-9._/-]+)/g;
 
 // クォートされていない ${CLAUDE_PLUGIN_ROOT}（直前が " でも ' でもない）
 const UNQUOTED_PLUGIN_ROOT_PATTERN = /(?<!["'])\$\{CLAUDE_PLUGIN_ROOT\}/;
@@ -104,7 +106,9 @@ export function validateHooks(
   const promptAllowedEvents = new Set<string>(HOOK_PROMPT_ALLOWED_EVENTS);
   const agentAllowedEvents = new Set<string>(HOOK_AGENT_ALLOWED_EVENTS);
   const bundledScripts = new Set(
-    (hookDef.scripts ?? []).map((script) => script.filename),
+    (hookDef.scripts ?? []).map((script) =>
+      path.posix.normalize(script.filename),
+    ),
   );
 
   for (const [event, entries] of Object.entries(hookDef.hooks)) {
@@ -223,7 +227,8 @@ function validateHookAction(
     const referencedScripts = new Set<string>();
     for (const text of [action.command, ...(action.args ?? [])]) {
       for (const match of text.matchAll(SCRIPT_REF_PATTERN)) {
-        referencedScripts.add(match[1]);
+        // "./run.sh" と "run.sh" のような書き方の違いで一致しなくならないよう、同梱側と同じく正規化する
+        referencedScripts.add(path.posix.normalize(match[1]));
       }
     }
     for (const scriptName of referencedScripts) {
