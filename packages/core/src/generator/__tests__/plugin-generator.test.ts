@@ -8,7 +8,7 @@ import type {
   LoadedPluginDefinition,
   LoadedSkillUnion,
 } from "../../types/loaded";
-import { SKILL_TYPES, FILE_PATHS } from "../../types/constants";
+import { SKILL_TYPES, FILE_PATHS, ERROR_CODES } from "../../types/constants";
 import { tool } from "../../types/skill";
 
 // テスト用のスキルを作成するヘルパー
@@ -248,6 +248,44 @@ describe("generatePlugin", () => {
     );
     expect(skillFiles).toHaveLength(2);
     expect(skills).toHaveLength(2);
+  });
+
+  it("安全でないサポートファイル名があれば、スキル名とファイル名を含むエラーを validationErrors に入れる", () => {
+    const pluginDef = makePluginDef([
+      makeEntryPointSkill({
+        files: [
+          { filename: "ref.md", content: "安全" },
+          { filename: "../escape.md", content: "外に出る" },
+        ],
+      }),
+    ]);
+
+    const { plugin } = generatePlugin(pluginDef);
+
+    expect(plugin.validationErrors).toHaveLength(1);
+    const [error] = plugin.validationErrors;
+    expect(error.severity).toBe("error");
+    expect(error.code).toBe(ERROR_CODES.UNSAFE_SUPPORT_FILENAME);
+    expect(error.skillName).toBe("my-skill");
+    expect(error.message).toContain("my-skill");
+    expect(error.message).toContain("../escape.md");
+    expect(plugin.files.map((f) => f.path)).toContain("skills/my-skill/ref.md");
+    expect(plugin.files.some((f) => f.path.includes("escape.md"))).toBe(false);
+  });
+
+  it("安全なサポートファイル名だけなら validationErrors は空のまま", () => {
+    const pluginDef = makePluginDef([
+      makeEntryPointSkill({
+        files: [{ filename: "docs/ref.md", content: "安全" }],
+      }),
+    ]);
+
+    const { plugin } = generatePlugin(pluginDef);
+
+    expect(plugin.validationErrors).toEqual([]);
+    expect(plugin.files.map((f) => f.path)).toContain(
+      "skills/my-skill/docs/ref.md",
+    );
   });
 
   it("スキルのバリデーションエラーをプラグインのvalidationErrorsに集約する", () => {

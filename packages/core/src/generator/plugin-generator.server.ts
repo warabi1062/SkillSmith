@@ -157,7 +157,8 @@ export function generateSkillComponent(
       skill.files,
       skill.name,
     );
-    files.push(...supportFiles);
+    files.push(...supportFiles.files);
+    errors.push(...supportFiles.errors);
   }
 
   // WORKER_WITH_SUB_AGENT の場合はagent.mdも生成

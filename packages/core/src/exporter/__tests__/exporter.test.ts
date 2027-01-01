@@ -228,6 +228,36 @@ describe("exportPlugin", () => {
     });
   });
 
+  it("サポートファイルの filename が安全でなければ、何も書き出さずに UNSAFE_SUPPORT_FILENAME で失敗すること", async () => {
+    const plugin: LoadedPluginDefinition = {
+      name: "unsafe-support",
+      skills: [
+        {
+          name: "my-worker",
+          skillType: SKILL_TYPES.WORKER,
+          description: "worker",
+          workerSteps: [{ id: "1", title: "実行", body: "実行する" }],
+          files: [
+            { filename: "ref.md", content: "安全" },
+            { filename: "../escape.md", content: "外に出る" },
+          ],
+        },
+      ],
+    };
+
+    const result = await exportPlugin(plugin, { targetDir, overwrite: true });
+
+    expect(result.success).toBe(false);
+    expect(result.writtenFiles).toHaveLength(0);
+    expect(result.validationErrors.map((e) => e.code)).toEqual([
+      ERROR_CODES.UNSAFE_SUPPORT_FILENAME,
+    ]);
+    expect(result.errors).toContainEqual(
+      expect.stringMatching(/my-worker.*\.\.\/escape\.md/),
+    );
+    expect(await readdir(targetDir)).toHaveLength(0);
+  });
+
   describe("上書きコピーが途中で失敗したとき", () => {
     // plugin.json → hooks/hooks.json → scripts/first.sh → scripts/last.sh の順にコピーされる
     const plugin: LoadedPluginDefinition = {
