@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, readdir, rm, stat, writeFile, mkdir } from "node:fs/promises";
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+  mkdir,
+} from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -151,5 +159,68 @@ describe("exportPlugin", () => {
 
     expect(result.success).toBe(true);
     expect(result.validationErrors).toEqual([]);
+  });
+
+  describe("上書きコピーが途中で失敗したとき", () => {
+    // plugin.json → hooks/hooks.json → scripts/first.sh → scripts/last.sh の順にコピーされる
+    const plugin: LoadedPluginDefinition = {
+      name: "rollback",
+      skills: [],
+      hooks: {
+        hooks: {
+          Stop: [{ hooks: [{ type: "command", command: "echo" }] }],
+        },
+        scripts: [
+          { filename: "first.sh", content: "#!/bin/bash\necho first\n" },
+          { filename: "last.sh", content: "#!/bin/bash\necho last\n" },
+        ],
+      },
+    };
+
+    beforeEach(async () => {
+      await mkdir(path.join(targetDir, ".claude-plugin"), { recursive: true });
+      await writeFile(
+        path.join(targetDir, FILE_PATHS.PLUGIN_JSON),
+        "old plugin.json",
+        { mode: 0o600 },
+      );
+      await mkdir(path.join(targetDir, "hooks"), { recursive: true });
+      await writeFile(
+        path.join(targetDir, FILE_PATHS.HOOKS_JSON),
+        "old hooks.json",
+        { mode: 0o755 },
+      );
+      // 最後にコピーされるファイルの場所にフォルダを置いて copyFile を失敗させる
+      await mkdir(path.join(targetDir, "scripts/last.sh"), { recursive: true });
+    });
+
+    it("前からあったファイルの中身とパーミッションを書き出す前に戻すこと", async () => {
+      const result = await exportPlugin(plugin, { targetDir, overwrite: true });
+
+      expect(result.success).toBe(false);
+      expect(result.writtenFiles).toEqual([]);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain(
+        "Failed to copy files to target directory",
+      );
+
+      const pluginJsonPath = path.join(targetDir, FILE_PATHS.PLUGIN_JSON);
+      expect(await readFile(pluginJsonPath, "utf-8")).toBe("old plugin.json");
+      expect((await stat(pluginJsonPath)).mode & 0o777).toBe(0o600);
+      const hooksJsonPath = path.join(targetDir, FILE_PATHS.HOOKS_JSON);
+      expect(await readFile(hooksJsonPath, "utf-8")).toBe("old hooks.json");
+      expect((await stat(hooksJsonPath)).mode & 0o777).toBe(0o755);
+      // 失敗の原因になったフォルダもそのまま残る
+      expect(
+        (await stat(path.join(targetDir, "scripts/last.sh"))).isDirectory(),
+      ).toBe(true);
+    });
+
+    it("前はなかったファイルを残さないこと", async () => {
+      const result = await exportPlugin(plugin, { targetDir, overwrite: true });
+
+      expect(result.success).toBe(false);
+      expect(existsSync(path.join(targetDir, "scripts/first.sh"))).toBe(false);
+    });
   });
 });
