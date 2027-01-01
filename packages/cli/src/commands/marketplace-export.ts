@@ -78,6 +78,11 @@ export function registerMarketplaceExportCommand(): void {
         return 1;
       }
 
+      // warning（プラグイン0件など）は書き出しを止めないが、成功出力で見せる
+      const marketplaceWarnings = marketplaceErrors
+        .filter((e) => e.severity === "warning")
+        .map((e) => `marketplace.json: ${e.message}`);
+
       // marketplace.plugins の順序で各プラグインをエクスポート
       const results: {
         name: string;
@@ -165,10 +170,13 @@ export function registerMarketplaceExportCommand(): void {
         return 1;
       }
 
-      // プラグイン名を接頭辞にして warning を平坦化する
-      const warnings = results.flatMap((r) =>
-        (r.warnings ?? []).map((w) => `${r.name}: ${w}`),
-      );
+      // marketplace.json の warning に続けて、プラグイン名を接頭辞にしたプラグインの warning を並べる
+      const warnings = [
+        ...marketplaceWarnings,
+        ...results.flatMap((r) =>
+          (r.warnings ?? []).map((w) => `${r.name}: ${w}`),
+        ),
+      ];
 
       output.success({
         marketplace: resolvedMarketplaceDir,
