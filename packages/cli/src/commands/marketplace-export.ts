@@ -59,6 +59,25 @@ export function registerMarketplaceExportCommand(): void {
         return 1;
       }
 
+      // marketplace.json を先に生成する。name や owner.name の欠落は marketplaceDef だけで
+      // 判定できるので、出力先に何か書く前に止める
+      const { file: marketplaceFile, errors: marketplaceErrors } =
+        generateMarketplaceJson(marketplaceDef);
+
+      const fatalErrors = marketplaceErrors.filter(
+        (e) => e.severity === "error",
+      );
+      if (fatalErrors.length > 0) {
+        output.error(
+          fatalErrors.map((e) => ({
+            type: "validation" as const,
+            message: e.message,
+            context: "marketplace.json",
+          })),
+        );
+        return 1;
+      }
+
       // marketplace.plugins の順序で各プラグインをエクスポート
       const results: {
         name: string;
@@ -120,25 +139,6 @@ export function registerMarketplaceExportCommand(): void {
             type: "execution" as const,
             message: f.error ?? "不明なエラー",
             context: f.name,
-          })),
-        );
-        return 1;
-      }
-
-      // marketplace.json を生成・書き出し
-      const { file: marketplaceFile, errors: marketplaceErrors } =
-        generateMarketplaceJson(marketplaceDef);
-
-      // エラーがあればログ出力
-      const fatalErrors = marketplaceErrors.filter(
-        (e) => e.severity === "error",
-      );
-      if (fatalErrors.length > 0) {
-        output.error(
-          fatalErrors.map((e) => ({
-            type: "validation" as const,
-            message: e.message,
-            context: "marketplace.json",
           })),
         );
         return 1;

@@ -372,6 +372,53 @@ describe("marketplace export コマンド", () => {
     }
   });
 
+  it("owner がない marketplace ではプラグインを書き出す前に owner.name のエラーで止まる", async () => {
+    // Arrange
+    registerMarketplaceExportCommand();
+    const { stderrData, cleanup } = captureProcessOutput();
+    // jiti 経由の読み込みでは owner が欠けることがある
+    const { owner: _owner, ...marketplaceDef } = createMarketplaceDef([
+      "plugin-a",
+    ]);
+
+    vi.mocked(loadMarketplaceDefinition).mockResolvedValue(
+      marketplaceDef as unknown as ReturnType<typeof createMarketplaceDef>,
+    );
+    vi.mocked(loadPluginDefinition).mockClear();
+    vi.mocked(exportPlugin).mockClear();
+    vi.mocked(mkdir).mockClear();
+    vi.mocked(writeFile).mockClear();
+    // バリデーションは本物の generateMarketplaceJson で行う
+    const actualGenerator = await vi.importActual<
+      typeof import("@warabi1062/skillsmith-core/generator")
+    >("@warabi1062/skillsmith-core/generator");
+    vi.mocked(generateMarketplaceJson).mockImplementation(
+      actualGenerator.generateMarketplaceJson,
+    );
+
+    try {
+      // Act
+      const exitCode = await route(
+        ["marketplace", "export", "./marketplace", "--output", "/tmp/output"],
+        noop,
+      );
+
+      // Assert
+      expect(exitCode).toBe(1);
+      const errorOutput = stderrData.join("");
+      expect(errorOutput).toContain("[validation]");
+      expect(errorOutput).toContain("owner.name");
+      expect(errorOutput).toContain("marketplace.json");
+      // 出力先には何も書かない（plugins/ も作らない）
+      expect(loadPluginDefinition).not.toHaveBeenCalled();
+      expect(exportPlugin).not.toHaveBeenCalled();
+      expect(mkdir).not.toHaveBeenCalled();
+      expect(writeFile).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+    }
+  });
+
   it("marketplace.json のファイル書き出し失敗時にエラーを返す", async () => {
     // Arrange
     registerMarketplaceExportCommand();
