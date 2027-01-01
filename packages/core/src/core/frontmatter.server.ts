@@ -17,7 +17,16 @@ function serializeYamlValue(value: FrontmatterValue): string | null {
     if (value.length === 0) {
       return null;
     }
-    return "\n" + value.map((item) => `  - ${item}`).join("\n");
+    return (
+      "\n" +
+      value
+        .map((item) =>
+          needsYamlQuotingInSequence(item)
+            ? `  - "${escapeYamlDoubleQuoted(item)}"`
+            : `  - ${item}`,
+        )
+        .join("\n")
+    );
   }
 
   // string - escape if it contains special YAML characters
@@ -40,6 +49,34 @@ function needsYamlQuoting(value: string): boolean {
   // quotes, newlines, leading/trailing whitespace, pipe, ampersand, asterisk,
   // exclamation, at, backtick, greater-than (YAML block/flow indicators)
   return /[:#{[}"'\n\r|&*!@`>]|^\s|\s$/.test(value);
+}
+
+/**
+ * ブロックシーケンスの要素（`  - item`）が plain scalar のままでは
+ * 元の文字列として読めない場合に true を返す。
+ * 既存の出力（`docs/{a,b}.md` や `Bash(git:*)` など）を変えないよう、
+ * needsYamlQuoting より狭く、実際に解釈が変わる場合だけを判定する。
+ */
+function needsYamlQuotingInSequence(value: string): boolean {
+  if (value === "") {
+    return true;
+  }
+  // 先頭の indicator 文字（alias の *、flow の { [、tag の !、コメントの # など）
+  if (/^[-?:,[\]{}#&*!|>'"%@`]/.test(value)) {
+    return true;
+  }
+  // 前後の空白、改行などの制御文字
+  if (/^\s|\s$|[\n\r\t]/.test(value)) {
+    return true;
+  }
+  // 「: 」はマップ、「 #」はコメントとして解釈される。末尾の「:」もマップになる
+  if (/: | #|:$/.test(value)) {
+    return true;
+  }
+  // 真偽値・null・数値として解釈される文字列
+  return /^(?:true|false|yes|no|on|off|y|n|null|~|[-+]?(?:\.inf|\.nan)|[-+]?(?:\d[\d_]*(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?|0x[\da-f_]+|0o[0-7_]+)$/i.test(
+    value,
+  );
 }
 
 /**
