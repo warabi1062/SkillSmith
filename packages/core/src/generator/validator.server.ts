@@ -90,7 +90,7 @@ function validateDirectoryStructure(
   // so no directory validation is needed here.
 }
 
-function validateFilePathUniqueness(
+export function validateFilePathUniqueness(
   plugin: GeneratedPlugin,
   errors: GenerationValidationError[],
 ): void {
