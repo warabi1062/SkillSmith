@@ -29,8 +29,9 @@ function serializeYamlValue(value: FrontmatterValue): string | null {
     );
   }
 
-  // string - escape if it contains special YAML characters
-  if (needsYamlQuoting(value)) {
+  // 特殊文字を含む場合に加え、「- 」で始まる値や true・123・null など、
+  // plain scalar のままでは元の文字列として読めない場合も引用符で囲む
+  if (needsYamlQuoting(value) || needsYamlQuotingInSequence(value)) {
     return `"${escapeYamlDoubleQuoted(value)}"`;
   }
   return value;

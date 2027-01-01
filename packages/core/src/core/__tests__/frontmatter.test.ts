@@ -140,6 +140,26 @@ describe("serializeFrontmatter", () => {
     expect(result).toContain('"path\\\\to: here"');
   });
 
+  it("quotes string values that YAML would not read as the original string", () => {
+    const result = serializeFrontmatter({
+      a: "- 下書きを直す",
+      b: "true",
+      c: "123",
+      d: "null",
+    });
+    expect(result).toBe(
+      '---\na: "- 下書きを直す"\nb: "true"\nc: "123"\nd: "null"\n---',
+    );
+  });
+
+  it("leaves string values unquoted when plain YAML reads them correctly", () => {
+    const result = serializeFrontmatter({
+      description: "ふつうの説明",
+      model: "opus",
+    });
+    expect(result).toBe("---\ndescription: ふつうの説明\nmodel: opus\n---");
+  });
+
   it("does not quote plain alphanumeric strings", () => {
     const result = serializeFrontmatter({ name: "my-skill-123" });
     expect(result).toBe("---\nname: my-skill-123\n---");
