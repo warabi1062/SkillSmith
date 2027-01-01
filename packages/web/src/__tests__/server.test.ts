@@ -1,4 +1,6 @@
 import * as fs from "node:fs/promises";
+import * as http from "node:http";
+import type { AddressInfo } from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -260,6 +262,33 @@ describe("src/server.ts (start)", () => {
       expect(res.status).toBe(200);
       const text = await res.text();
       expect(text).toContain("SPA");
+    });
+  });
+
+  describe("使用中のポート", () => {
+    let blocker: http.Server;
+    let busyPort: number;
+
+    beforeAll(async () => {
+      blocker = http.createServer();
+      await new Promise<void>((resolve) => {
+        blocker.listen(0, "127.0.0.1", () => resolve());
+      });
+      busyPort = (blocker.address() as AddressInfo).port;
+    });
+
+    afterAll(async () => {
+      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    });
+
+    it("同じポートを指定すると EADDRINUSE で reject する", async () => {
+      await expect(
+        start({
+          marketplacesDir: EXAMPLE_MARKETPLACES_DIR,
+          port: busyPort,
+          host: "127.0.0.1",
+        }),
+      ).rejects.toMatchObject({ code: "EADDRINUSE" });
     });
   });
 });

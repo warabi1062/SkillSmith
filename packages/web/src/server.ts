@@ -132,8 +132,18 @@ export async function start(opts: StartOptions): Promise<StartedServer> {
     });
   }
 
-  return await new Promise<StartedServer>((resolve) => {
-    const server = app.listen(port, host, () => {
+  return await new Promise<StartedServer>((resolve, reject) => {
+    // Express 5 の app.listen はこのコールバックを server の 'error' にも登録するため、
+    // EADDRINUSE などの listen 失敗時は err 付きで呼ばれる
+    const server = app.listen(port, host, (listenErr?: Error) => {
+      if (listenErr) {
+        // 監視を止めないとプロセスが終わらないので、reject の前に片付ける
+        closeWatch().then(
+          () => reject(listenErr),
+          () => reject(listenErr),
+        );
+        return;
+      }
       const addr = server.address();
       const actualPort =
         typeof addr === "object" && addr !== null ? addr.port : port;
