@@ -157,6 +157,40 @@ describe("generateHooks", () => {
     ).toBeDefined();
   });
 
+  it("安全でないスクリプト名は出力せず、UNSAFE_HOOK_SCRIPT_FILENAME エラーを返すこと", () => {
+    const hookDef: LoadedHookDefinition = {
+      hooks: {},
+      scripts: [
+        { filename: "sub/run.sh", content: "#!/bin/bash\nexit 0\n" },
+        {
+          filename: "../.claude-plugin/plugin.json",
+          content: "#!/bin/bash\necho overwritten\n",
+        },
+        { filename: "/etc/passwd", content: "x" },
+      ],
+    };
+
+    const result = generateHooks(hookDef);
+
+    expect(result.files.map((f) => f.path)).toEqual([
+      FILE_PATHS.HOOKS_JSON,
+      `${FILE_PATHS.SCRIPTS_DIR}sub/run.sh`,
+    ]);
+    expect(result.errors).toEqual([
+      expect.objectContaining({
+        severity: "error",
+        code: ERROR_CODES.UNSAFE_HOOK_SCRIPT_FILENAME,
+        field: "hooks.scripts",
+        message: expect.stringContaining('"../.claude-plugin/plugin.json"'),
+      }),
+      expect.objectContaining({
+        severity: "error",
+        code: ERROR_CODES.UNSAFE_HOOK_SCRIPT_FILENAME,
+        message: expect.stringContaining('"/etc/passwd"'),
+      }),
+    ]);
+  });
+
   it("scripts が未指定の場合に hooks.json のみ生成すること", () => {
     const hookDef: LoadedHookDefinition = {
       hooks: {

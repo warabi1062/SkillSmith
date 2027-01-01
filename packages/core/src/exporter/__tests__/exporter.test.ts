@@ -226,6 +226,65 @@ describe("exportPlugin", () => {
       );
       expect(await readdir(targetDir)).toHaveLength(0);
     });
+    it("サポートファイルの filename が ./SKILL.md でも、何も書き出さずに DUPLICATE_FILE_PATH で失敗すること", async () => {
+      const plugin: LoadedPluginDefinition = {
+        name: "support-dot-skill-md",
+        skills: [
+          {
+            name: "my-worker",
+            skillType: SKILL_TYPES.WORKER,
+            description: "worker",
+            workerSteps: [{ id: "1", title: "実行", body: "実行する" }],
+            files: [{ filename: "./SKILL.md", content: "上書きする中身" }],
+          },
+        ],
+      };
+
+      const result = await exportPlugin(plugin, { targetDir, overwrite: true });
+
+      expect(result.success).toBe(false);
+      expect(result.writtenFiles).toHaveLength(0);
+      expect(result.validationErrors.map((e) => e.code)).toEqual([
+        ERROR_CODES.DUPLICATE_FILE_PATH,
+      ]);
+      expect(result.errors).toContainEqual(
+        expect.stringContaining(
+          "Duplicate file path: skills/my-worker/SKILL.md (2 files)",
+        ),
+      );
+      expect(await readdir(targetDir)).toHaveLength(0);
+    });
+  });
+
+  it("フックスクリプトの filename が plugin.json を指していれば、何も書き出さずに UNSAFE_HOOK_SCRIPT_FILENAME で失敗すること", async () => {
+    const plugin: LoadedPluginDefinition = {
+      name: "hook-script-escape",
+      skills: [],
+      hooks: {
+        hooks: {},
+        scripts: [
+          {
+            filename: "../.claude-plugin/plugin.json",
+            content: "#!/bin/bash\necho overwritten\n",
+          },
+        ],
+      },
+    };
+
+    const result = await exportPlugin(plugin, { targetDir, overwrite: true });
+
+    expect(result.success).toBe(false);
+    expect(result.writtenFiles).toHaveLength(0);
+    expect(result.validationErrors.map((e) => e.code)).toEqual([
+      ERROR_CODES.UNSAFE_HOOK_SCRIPT_FILENAME,
+    ]);
+    expect(result.errors).toContainEqual(
+      expect.stringContaining('"../.claude-plugin/plugin.json"'),
+    );
+    expect(existsSync(path.join(targetDir, FILE_PATHS.PLUGIN_JSON))).toBe(
+      false,
+    );
+    expect(await readdir(targetDir)).toHaveLength(0);
   });
 
   it("サポートファイルの filename が安全でなければ、何も書き出さずに UNSAFE_SUPPORT_FILENAME で失敗すること", async () => {

@@ -87,6 +87,23 @@ describe("validateGeneratedPlugin", () => {
     );
   });
 
+  it("書き方が違うだけの同じパスも重複として、正規化したパスでエラーを返すこと", () => {
+    const plugin = makePlugin([
+      { path: FILE_PATHS.PLUGIN_JSON, content: "{}" },
+      { path: "skills/a/SKILL.md", content: "# A" },
+      { path: "skills/a/./SKILL.md", content: "support" },
+      { path: "scripts/../.claude-plugin/plugin.json", content: "script" },
+    ]);
+    const errors = validateGeneratedPlugin(plugin);
+    const messages = errors
+      .filter((e) => e.code === ERROR_CODES.DUPLICATE_FILE_PATH)
+      .map((e) => e.message);
+    expect(messages).toEqual([
+      `Duplicate file path: ${FILE_PATHS.PLUGIN_JSON} (2 files)`,
+      "Duplicate file path: skills/a/SKILL.md (2 files)",
+    ]);
+  });
+
   it("SKILL.mdがskills/以外にある場合にwarningを返すこと", () => {
     const plugin = makePlugin([
       { path: FILE_PATHS.PLUGIN_JSON, content: "{}" },

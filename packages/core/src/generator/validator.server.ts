@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { GeneratedPlugin, GenerationValidationError } from "./types";
 import { ERROR_CODES, FILE_PATHS } from "../types/constants";
 
@@ -94,17 +95,20 @@ export function validateFilePathUniqueness(
   plugin: GeneratedPlugin,
   errors: GenerationValidationError[],
 ): void {
+  // "skills/a/./SKILL.md" と "skills/a/SKILL.md" のように書き方だけが違うパスは
+  // 書き出し時に同じファイルになるため、正規化してから数える
   const pathCounts = new Map<string, number>();
   for (const file of plugin.files) {
-    pathCounts.set(file.path, (pathCounts.get(file.path) ?? 0) + 1);
+    const normalized = path.posix.normalize(file.path);
+    pathCounts.set(normalized, (pathCounts.get(normalized) ?? 0) + 1);
   }
 
-  for (const [path, count] of pathCounts) {
+  for (const [filePath, count] of pathCounts) {
     if (count > 1) {
       errors.push({
         severity: "error",
         code: ERROR_CODES.DUPLICATE_FILE_PATH,
-        message: `Duplicate file path: ${path} (${count} files)`,
+        message: `Duplicate file path: ${filePath} (${count} files)`,
       });
     }
   }
