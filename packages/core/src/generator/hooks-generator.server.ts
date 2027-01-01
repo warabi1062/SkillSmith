@@ -1,6 +1,7 @@
 // hooks/hooks.json とスクリプトファイルの生成
 // Claude Code の hooks 仕様に準拠（https://code.claude.com/docs/en/hooks）
 
+import { isSafeFilename } from "../core/path-validation.server";
 import type { GeneratedFile, GenerationValidationError } from "./types";
 import type { LoadedHookDefinition } from "../types/loaded";
 import type { HookAction } from "../types/plugin";
@@ -56,8 +57,18 @@ export function generateHooks(
   // スクリプトファイルの生成
   // exec form（args あり）はシェルを介さずファイルを直接 spawn するため実行権限が必須。
   // git は実行ビットを保持し、Claude Code はインストール時に権限を付与しないので、書き出し時点で付ける
+  // ".." を含む名前や絶対パスは scripts/ の外（plugin.json など）を上書きしうるため出力せずエラーにする
   if (hookDef.scripts) {
     for (const script of hookDef.scripts) {
+      if (!isSafeFilename(script.filename)) {
+        errors.push({
+          severity: "error",
+          code: ERROR_CODES.UNSAFE_HOOK_SCRIPT_FILENAME,
+          message: `Unsafe hook script name: ${JSON.stringify(script.filename)} (must be a non-empty relative path inside the scripts directory, without ".." segments)`,
+          field: "hooks.scripts",
+        });
+        continue;
+      }
       files.push({
         path: `${FILE_PATHS.SCRIPTS_DIR}${script.filename}`,
         content: script.content,
