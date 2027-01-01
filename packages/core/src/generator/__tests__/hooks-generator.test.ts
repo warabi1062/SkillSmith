@@ -626,6 +626,77 @@ describe("validateHooks", () => {
     expect(findByCode(errors, ERROR_CODES.HOOK_MISSING_SCRIPT)).toHaveLength(1);
   });
 
+  it("サブフォルダ付きで同梱したスクリプトは command と args のどちらから参照してもエラーにしないこと", () => {
+    const hookDef: LoadedHookDefinition = {
+      hooks: {
+        PostToolUse: [
+          {
+            hooks: [
+              {
+                type: "command",
+                command: '"${CLAUDE_PLUGIN_ROOT}"/scripts/lib/run.sh',
+              },
+              {
+                type: "command",
+                command: "bash",
+                args: ["${CLAUDE_PLUGIN_ROOT}/scripts/lib/run.sh"],
+              },
+            ],
+          },
+        ],
+      },
+      scripts: [{ filename: "lib/run.sh", content: "" }],
+    };
+
+    const errors = validateHooks(hookDef);
+    expect(findByCode(errors, ERROR_CODES.HOOK_MISSING_SCRIPT)).toHaveLength(0);
+  });
+
+  it("同梱側が ./ 付きの名前でも参照と同じスクリプトとして扱うこと", () => {
+    const hookDef: LoadedHookDefinition = {
+      hooks: {
+        PostToolUse: [
+          {
+            hooks: [
+              {
+                type: "command",
+                command: '"${CLAUDE_PLUGIN_ROOT}"/scripts/run.sh',
+              },
+            ],
+          },
+        ],
+      },
+      scripts: [{ filename: "./run.sh", content: "" }],
+    };
+
+    const errors = validateHooks(hookDef);
+    expect(findByCode(errors, ERROR_CODES.HOOK_MISSING_SCRIPT)).toHaveLength(0);
+  });
+
+  it("サブフォルダ付きの参照先が同梱されていなければパス全体を示してエラーにすること", () => {
+    const hookDef: LoadedHookDefinition = {
+      hooks: {
+        PostToolUse: [
+          {
+            hooks: [
+              {
+                type: "command",
+                command: "${CLAUDE_PLUGIN_ROOT}/scripts/lib/missing.sh",
+                args: [],
+              },
+            ],
+          },
+        ],
+      },
+      scripts: [{ filename: "lib/run.sh", content: "" }],
+    };
+
+    const errors = validateHooks(hookDef);
+    const found = findByCode(errors, ERROR_CODES.HOOK_MISSING_SCRIPT);
+    expect(found).toHaveLength(1);
+    expect(errors[0].message).toContain('"lib/missing.sh"');
+  });
+
   it("shell form でクォートされていない ${CLAUDE_PLUGIN_ROOT} は警告にすること", () => {
     const hookDef: LoadedHookDefinition = {
       hooks: {
