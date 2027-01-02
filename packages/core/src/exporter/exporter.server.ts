@@ -8,6 +8,7 @@ import {
   rmdir,
   mkdtemp,
   readdir,
+  lstat,
   stat,
 } from "node:fs/promises";
 import path from "node:path";
@@ -71,6 +72,11 @@ async function listManagedFiles(targetDir: string): Promise<string[]> {
     }
   }
   for (const dir of MANAGED_DIRS) {
+    // 管理フォルダ自体がシンボリックリンクなら、たどると出力先の外のファイルを消しかねないので飛ばす
+    const dirStat = await lstat(path.join(targetDir, dir)).catch(
+      () => undefined,
+    );
+    if (!dirStat?.isDirectory()) continue;
     const entries = await readdir(path.join(targetDir, dir), {
       recursive: true,
       withFileTypes: true,

@@ -5,6 +5,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
   mkdir,
 } from "node:fs/promises";
@@ -201,6 +202,29 @@ describe("exportPlugin", () => {
       expect(await readFile(path.join(targetDir, "README.md"), "utf-8")).toBe(
         "利用者の README",
       );
+    });
+
+    it("管理フォルダがシンボリックリンクなら、リンク先のファイルを消さないこと", async () => {
+      const outsideDir = await mkdtemp(
+        path.join(tmpdir(), "skillsmith-exporter-outside-"),
+      );
+      try {
+        await writeFile(path.join(outsideDir, "keep.md"), "リンク先のファイル");
+        await symlink(outsideDir, path.join(targetDir, "agents"));
+
+        const result = await exportPlugin(after, {
+          targetDir,
+          overwrite: true,
+        });
+
+        expect(result.success).toBe(true);
+        expect(result.removedFiles).not.toContain("agents/keep.md");
+        expect(await readFile(path.join(outsideDir, "keep.md"), "utf-8")).toBe(
+          "リンク先のファイル",
+        );
+      } finally {
+        await rm(outsideDir, { recursive: true, force: true });
+      }
     });
 
     it("overwrite: false なら前からあるファイルを消さないこと", async () => {
