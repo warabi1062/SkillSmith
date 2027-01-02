@@ -60,6 +60,8 @@ export function ErrorBoundary() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      {/* エラー画面では Root がアンマウントされるため、ここでも購読を続けて直した後に自動で戻れるようにする */}
+      <MarketplaceWatchListener />
       <header className="bg-surface-container-low px-6 py-4 shrink-0">
         <div className="max-w-[1200px] mx-auto w-full flex items-center">
           <h1 className="font-display text-[1.375rem] font-semibold tracking-tight">
