@@ -90,4 +90,41 @@ describe("api-client", () => {
 
     await expect(fetchMarketplaces()).rejects.toBeInstanceOf(Response);
   });
+
+  it("非 200 応答の JSON 本文 { error } を、throw する Response の本文に載せる", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ error: "サポートファイルが見つかりません: /x/y.md" }),
+        {
+          status: 500,
+          statusText: "Internal Server Error",
+          headers: { "content-type": "application/json" },
+        },
+      ),
+    );
+
+    const thrown = await fetchPlugin("example", "bad").catch((e) => e);
+
+    expect(thrown).toBeInstanceOf(Response);
+    expect(thrown.status).toBe(500);
+    expect(thrown.statusText).toBe("Internal Server Error");
+    expect(await thrown.json()).toEqual({
+      error: "サポートファイルが見つかりません: /x/y.md",
+    });
+  });
+
+  it("非 200 応答の本文が JSON でなくても Response を throw する", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response("<html>Internal Server Error</html>", {
+        status: 500,
+        statusText: "Internal Server Error",
+      }),
+    );
+
+    const thrown = await fetchMarketplaces().catch((e) => e);
+
+    expect(thrown).toBeInstanceOf(Response);
+    expect(thrown.status).toBe(500);
+    expect(await thrown.json()).toEqual({});
+  });
 });

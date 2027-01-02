@@ -27,6 +27,26 @@ async function setupBrokenMarketplace(): Promise<string> {
     "export const notDefault = {};\n",
     "utf-8",
   );
+  // files に存在しないサポートファイルを書いたプラグイン（loader は原因のパス付きで throw する）
+  const missingFileDir = path.join(
+    tmpRoot,
+    "marketplaces",
+    "broken",
+    "plugins",
+    "missing-file",
+  );
+  await fs.mkdir(missingFileDir, { recursive: true });
+  await fs.writeFile(
+    path.join(missingFileDir, "plugin.ts"),
+    `export default {
+  name: "missing-file",
+  skills: [
+    { name: "greet", skillType: "WORKER", files: [{ filename: "nope.md" }] },
+  ],
+};
+`,
+    "utf-8",
+  );
   // 404 用に存在しないプラグイン名も同じ marketplace 内で検証する
   return tmpRoot;
 }
@@ -184,6 +204,22 @@ describe("src/server.ts (start)", () => {
         `http://127.0.0.1:${server.port}/api/marketplaces/broken/plugins/bad`,
       );
       expect(res.status).toBe(500);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toContain(
+        "plugin.ts が有効な PluginDefinition を export していません",
+      );
+    });
+
+    it("サポートファイルが欠けている場合は 500 と原因のファイルパスを JSON で返す", async () => {
+      const res = await fetch(
+        `http://127.0.0.1:${server.port}/api/marketplaces/broken/plugins/missing-file`,
+      );
+      expect(res.status).toBe(500);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toBe(
+        `サポートファイルが見つかりません: ${path.join(brokenRoot, "marketplaces", "broken", "plugins", "missing-file", "skills", "greet", "nope.md")}`,
+      );
     });
   });
 

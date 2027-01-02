@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchPlugin } from "../../src/api-client";
 import Root, { ErrorBoundary } from "../root";
 
 // jsdom には EventSource がないため、サーバーからの SSE 通知を手で発火できる偽物に差し替える
@@ -94,5 +95,57 @@ describe("Root / ErrorBoundary のライブリロード", () => {
     expect(await screen.findByText("plugin detail")).toBeTruthy();
     expect(screen.queryByText("500 Error")).toBeNull();
     expect(loader).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ErrorBoundary の原因表示", () => {
+  beforeEach(() => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("プラグインの読み込みに失敗したとき、API が返した原因のメッセージを表示する", async () => {
+    // サーバーがサポートファイルの欠落で返す 500 応答
+    const message =
+      "サポートファイルが見つかりません: /mp/plugins/bad/skills/greet/nope.md";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: message }), {
+            status: 500,
+            statusText: "Internal Server Error",
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/",
+          Component: Root,
+          ErrorBoundary,
+          children: [
+            {
+              path: "marketplaces/:id/plugins/:name",
+              loader: ({ params }) =>
+                fetchPlugin(params.id as string, params.name as string),
+              Component: () => <p>plugin detail</p>,
+            },
+          ],
+        },
+      ],
+      { initialEntries: ["/marketplaces/mp/plugins/bad"] },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText("500 Error")).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
   });
 });
