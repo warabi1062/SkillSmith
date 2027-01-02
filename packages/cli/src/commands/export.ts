@@ -79,6 +79,7 @@ export function registerExportCommand(): void {
         output.success({
           exportedDir: result.exportedDir,
           writtenFiles: result.writtenFiles,
+          removedFiles: result.removedFiles,
           skippedFiles: result.skippedFiles,
           ...(warnings.length > 0 ? { warnings } : {}),
         });

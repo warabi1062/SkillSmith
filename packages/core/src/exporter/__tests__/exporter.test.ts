@@ -161,6 +161,60 @@ describe("exportPlugin", () => {
     expect(result.validationErrors).toEqual([]);
   });
 
+  describe("定義から消したものがある状態で同じ出力先に書き出し直すとき", () => {
+    const worker = (name: string) => ({
+      name,
+      skillType: SKILL_TYPES.WORKER,
+      description: `${name} の説明`,
+      workerSteps: [{ id: "1", title: "実行", body: "実行する" }],
+      files: [],
+    });
+    const before: LoadedPluginDefinition = {
+      name: "re-export",
+      skills: [worker("a"), worker("b")],
+      hooks: {
+        hooks: { Stop: [{ hooks: [{ type: "command", command: "echo" }] }] },
+      },
+    };
+    const after: LoadedPluginDefinition = {
+      name: "re-export",
+      skills: [worker("a")],
+    };
+
+    beforeEach(async () => {
+      const first = await exportPlugin(before, { targetDir, overwrite: true });
+      expect(first.success).toBe(true);
+      await writeFile(path.join(targetDir, "README.md"), "利用者の README");
+    });
+
+    it("消したスキルと hooks のファイルとフォルダを消し、残したスキルと管理パスの外のファイルは残すこと", async () => {
+      const result = await exportPlugin(after, { targetDir, overwrite: true });
+
+      expect(result.success).toBe(true);
+      expect(result.removedFiles).toEqual([
+        FILE_PATHS.HOOKS_JSON,
+        "skills/b/SKILL.md",
+      ]);
+      expect(existsSync(path.join(targetDir, "skills/b"))).toBe(false);
+      expect(existsSync(path.join(targetDir, "hooks"))).toBe(false);
+      expect(existsSync(path.join(targetDir, "skills/a/SKILL.md"))).toBe(true);
+      expect(await readFile(path.join(targetDir, "README.md"), "utf-8")).toBe(
+        "利用者の README",
+      );
+    });
+
+    it("overwrite: false なら前からあるファイルを消さないこと", async () => {
+      const result = await exportPlugin(after, { targetDir, overwrite: false });
+
+      expect(result.success).toBe(true);
+      expect(result.removedFiles).toEqual([]);
+      expect(existsSync(path.join(targetDir, "skills/b/SKILL.md"))).toBe(true);
+      expect(existsSync(path.join(targetDir, FILE_PATHS.HOOKS_JSON))).toBe(
+        true,
+      );
+    });
+  });
+
   describe("同じパスのファイルが2つ生成されるとき", () => {
     it("同じ name のスキルが2つあれば、何も書き出さずに DUPLICATE_FILE_PATH で失敗すること", async () => {
       const plugin: LoadedPluginDefinition = {
@@ -346,6 +400,13 @@ describe("exportPlugin", () => {
         "old hooks.json",
         { mode: 0o755 },
       );
+      // 前回の書き出しで作られ、今の定義にはないスキル（コピーの前に消される）
+      await mkdir(path.join(targetDir, "skills/removed"), { recursive: true });
+      await writeFile(
+        path.join(targetDir, "skills/removed/SKILL.md"),
+        "old skill",
+        { mode: 0o600 },
+      );
       // 最後にコピーされるファイルの場所にフォルダを置いて copyFile を失敗させる
       await mkdir(path.join(targetDir, "scripts/last.sh"), { recursive: true });
     });
@@ -355,6 +416,7 @@ describe("exportPlugin", () => {
 
       expect(result.success).toBe(false);
       expect(result.writtenFiles).toEqual([]);
+      expect(result.removedFiles).toEqual([]);
       expect(result.errors).toHaveLength(1);
       expect(result.errors[0]).toContain(
         "Failed to copy files to target directory",
@@ -366,6 +428,10 @@ describe("exportPlugin", () => {
       const hooksJsonPath = path.join(targetDir, FILE_PATHS.HOOKS_JSON);
       expect(await readFile(hooksJsonPath, "utf-8")).toBe("old hooks.json");
       expect((await stat(hooksJsonPath)).mode & 0o777).toBe(0o755);
+      // 消したファイルもフォルダごと元に戻る
+      const removedSkillPath = path.join(targetDir, "skills/removed/SKILL.md");
+      expect(await readFile(removedSkillPath, "utf-8")).toBe("old skill");
+      expect((await stat(removedSkillPath)).mode & 0o777).toBe(0o600);
       // 失敗の原因になったフォルダもそのまま残る
       expect(
         (await stat(path.join(targetDir, "scripts/last.sh"))).isDirectory(),
