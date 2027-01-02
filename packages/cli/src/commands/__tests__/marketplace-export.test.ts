@@ -13,6 +13,11 @@ vi.mock("@warabi1062/skillsmith-core/exporter", () => ({
 
 vi.mock("@warabi1062/skillsmith-core/generator", () => ({
   generateMarketplaceJson: vi.fn(),
+  // 既定ではバリデーションエラーのないプラグインを生成したことにする
+  generatePlugin: vi.fn(() => ({
+    plugin: { pluginName: "", files: [], validationErrors: [] },
+    skills: [],
+  })),
 }));
 
 vi.mock("node:fs/promises", () => ({
@@ -26,7 +31,10 @@ import {
   loadMarketplaceDefinition,
 } from "@warabi1062/skillsmith-core/loader";
 import { exportPlugin } from "@warabi1062/skillsmith-core/exporter";
-import { generateMarketplaceJson } from "@warabi1062/skillsmith-core/generator";
+import {
+  generateMarketplaceJson,
+  generatePlugin,
+} from "@warabi1062/skillsmith-core/generator";
 import { mkdir, writeFile } from "node:fs/promises";
 
 // テスト用のprocess.stdout/stderr出力キャプチャヘルパー
@@ -296,6 +304,105 @@ describe("marketplace export コマンド", () => {
       const errorOutput = stderrData.join("");
       expect(errorOutput).toContain("[execution]");
       expect(errorOutput).toContain("plugin-fail");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("2つ目のプラグインの読み込みに失敗したら、1つ目も含めて何も書き出さない", async () => {
+    // Arrange
+    registerMarketplaceExportCommand();
+    const { stderrData, cleanup } = captureProcessOutput();
+    const marketplaceDef = createMarketplaceDef(["plugin-a", "plugin-b"]);
+
+    vi.mocked(loadMarketplaceDefinition).mockResolvedValue(marketplaceDef);
+    vi.mocked(generateMarketplaceJson).mockReturnValue({
+      file: { path: "marketplace.json", content: '{"name":"test"}' },
+      errors: [],
+    });
+    vi.mocked(loadPluginDefinition)
+      .mockReset()
+      .mockResolvedValueOnce({ name: "plugin-a", skills: [] })
+      .mockRejectedValueOnce(new Error("plugin.ts が見つかりません"));
+    vi.mocked(exportPlugin).mockClear();
+    vi.mocked(mkdir).mockClear();
+    vi.mocked(writeFile).mockClear();
+
+    try {
+      // Act
+      const exitCode = await route(
+        ["marketplace", "export", "./marketplace", "--output", "/tmp/output"],
+        noop,
+      );
+
+      // Assert
+      expect(exitCode).toBe(1);
+      const errorOutput = stderrData.join("");
+      expect(errorOutput).toContain("[execution]");
+      expect(errorOutput).toContain("plugin-b");
+      expect(errorOutput).toContain("plugin.ts が見つかりません");
+      expect(exportPlugin).not.toHaveBeenCalled();
+      expect(mkdir).not.toHaveBeenCalled();
+      expect(writeFile).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("severity error のバリデーションがあるプラグインがあれば、何も書き出さずにエラーを返す", async () => {
+    // Arrange
+    registerMarketplaceExportCommand();
+    const { stderrData, cleanup } = captureProcessOutput();
+    const marketplaceDef = createMarketplaceDef(["plugin-a", "plugin-b"]);
+
+    vi.mocked(loadMarketplaceDefinition).mockResolvedValue(marketplaceDef);
+    vi.mocked(generateMarketplaceJson).mockReturnValue({
+      file: { path: "marketplace.json", content: '{"name":"test"}' },
+      errors: [],
+    });
+    vi.mocked(loadPluginDefinition)
+      .mockReset()
+      .mockResolvedValueOnce({ name: "plugin-a", skills: [] })
+      .mockResolvedValueOnce({ name: "plugin-b", skills: [] });
+    vi.mocked(generatePlugin)
+      .mockReturnValueOnce({
+        plugin: { pluginName: "plugin-a", files: [], validationErrors: [] },
+        skills: [],
+      })
+      .mockReturnValueOnce({
+        plugin: {
+          pluginName: "plugin-b",
+          files: [],
+          validationErrors: [
+            {
+              severity: "error",
+              code: "MISSING_DEPENDENCY_TARGET",
+              message: "参照先のスキルがありません",
+              field: "skills.orchestrator.steps",
+            },
+          ],
+        },
+        skills: [],
+      });
+    vi.mocked(exportPlugin).mockClear();
+    vi.mocked(writeFile).mockClear();
+
+    try {
+      // Act
+      const exitCode = await route(
+        ["marketplace", "export", "./marketplace", "--output", "/tmp/output"],
+        noop,
+      );
+
+      // Assert
+      expect(exitCode).toBe(1);
+      const errorOutput = stderrData.join("");
+      expect(errorOutput).toContain("plugin-b");
+      expect(errorOutput).toContain(
+        "skills.orchestrator.steps: 参照先のスキルがありません [MISSING_DEPENDENCY_TARGET]",
+      );
+      expect(exportPlugin).not.toHaveBeenCalled();
+      expect(writeFile).not.toHaveBeenCalled();
     } finally {
       cleanup();
     }

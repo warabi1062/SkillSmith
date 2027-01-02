@@ -8,7 +8,18 @@ import {
   loadMarketplaceDefinition,
 } from "@warabi1062/skillsmith-core/loader";
 import { exportPlugin } from "@warabi1062/skillsmith-core/exporter";
-import { generateMarketplaceJson } from "@warabi1062/skillsmith-core/generator";
+import {
+  generateMarketplaceJson,
+  generatePlugin,
+} from "@warabi1062/skillsmith-core/generator";
+import type { GenerationValidationError } from "@warabi1062/skillsmith-core/generator";
+
+// exporter の formatValidationError と同じ形式で、書き出し前の検証エラーを整形する
+function formatValidationError(error: GenerationValidationError): string {
+  const location = error.field ?? error.skillName;
+  const prefix = location ? `${location}: ` : "";
+  return `${prefix}${error.message} [${error.code}]`;
+}
 
 export function registerMarketplaceExportCommand(): void {
   registerCommand({
@@ -83,6 +94,52 @@ export function registerMarketplaceExportCommand(): void {
         .filter((e) => e.severity === "warning")
         .map((e) => `marketplace.json: ${e.message}`);
 
+      // 書き出す前に全プラグインを読み込んで検証する。1つでも失敗したら何も書かずに止め、
+      // 出力先を「一部のプラグインだけ新しく、marketplace.json は古い」状態にしない
+      const loadedPlugins: {
+        name: string;
+        plugin: Awaited<ReturnType<typeof loadPluginDefinition>>;
+      }[] = [];
+      const preflightFailures: { name: string; error: string }[] = [];
+
+      for (const pluginDef of marketplaceDef.plugins) {
+        const pluginDirPath = path.join(pluginsDir, pluginDef.name);
+        try {
+          const plugin = await loadPluginDefinition(pluginDirPath);
+          // exportPlugin と同じく、severity が error のバリデーション結果があれば書き出せない
+          const fatalValidationErrors = generatePlugin(
+            plugin,
+          ).plugin.validationErrors.filter((e) => e.severity === "error");
+          if (fatalValidationErrors.length > 0) {
+            preflightFailures.push({
+              name: pluginDef.name,
+              error: fatalValidationErrors
+                .map(formatValidationError)
+                .join("; "),
+            });
+            continue;
+          }
+          loadedPlugins.push({ name: pluginDef.name, plugin });
+        } catch (err) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : "予期しないエラーが発生しました";
+          preflightFailures.push({ name: pluginDef.name, error: message });
+        }
+      }
+
+      if (preflightFailures.length > 0) {
+        output.error(
+          preflightFailures.map((f) => ({
+            type: "execution" as const,
+            message: f.error,
+            context: f.name,
+          })),
+        );
+        return 1;
+      }
+
       // marketplace.plugins の順序で各プラグインをエクスポート
       const results: {
         name: string;
@@ -91,17 +148,10 @@ export function registerMarketplaceExportCommand(): void {
         warnings?: string[];
       }[] = [];
 
-      for (const pluginDef of marketplaceDef.plugins) {
-        const pluginDirPath = path.join(pluginsDir, pluginDef.name);
+      for (const { name, plugin } of loadedPlugins) {
         try {
-          const plugin = await loadPluginDefinition(pluginDirPath);
-
           // プラグインごとに plugins/{name}/ 配下に出力
-          const pluginOutputDir = path.join(
-            outputDir,
-            "plugins",
-            pluginDef.name,
-          );
+          const pluginOutputDir = path.join(outputDir, "plugins", name);
           const result = await exportPlugin(plugin, {
             targetDir: pluginOutputDir,
             overwrite: true,
@@ -109,7 +159,7 @@ export function registerMarketplaceExportCommand(): void {
 
           if (!result.success) {
             results.push({
-              name: pluginDef.name,
+              name,
               success: false,
               error: result.errors.join("; "),
             });
@@ -119,7 +169,7 @@ export function registerMarketplaceExportCommand(): void {
               .filter((e) => e.severity === "warning")
               .map((e) => (e.field ? `${e.field}: ${e.message}` : e.message));
             results.push({
-              name: pluginDef.name,
+              name,
               success: true,
               ...(warnings.length > 0 ? { warnings } : {}),
             });
@@ -130,7 +180,7 @@ export function registerMarketplaceExportCommand(): void {
               ? err.message
               : "予期しないエラーが発生しました";
           results.push({
-            name: pluginDef.name,
+            name,
             success: false,
             error: message,
           });
