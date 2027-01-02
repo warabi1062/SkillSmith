@@ -54,7 +54,12 @@ export function ErrorBoundary() {
       message = "The page you are looking for does not exist.";
     } else {
       title = `${status} Error`;
-      message = error.statusText || message;
+      // API が原因のメッセージを返していればそれを優先して表示する
+      const data = error.data as { error?: unknown } | undefined;
+      message =
+        (typeof data?.error === "string" && data.error) ||
+        error.statusText ||
+        message;
     }
   }
 

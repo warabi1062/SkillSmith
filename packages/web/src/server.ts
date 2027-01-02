@@ -87,7 +87,7 @@ export async function start(opts: StartOptions): Promise<StartedServer> {
     }
   });
 
-  app.get("/api/marketplaces/:id/plugins/:name", async (req, res, next) => {
+  app.get("/api/marketplaces/:id/plugins/:name", async (req, res) => {
     // パストラバーサル対策: id / name ともに単純な名前のみ許可する
     if (!isSafeName(req.params.id) || !isSafeName(req.params.name)) {
       res.status(400).json({ error: "Invalid plugin path" });
@@ -113,7 +113,9 @@ export async function start(opts: StartOptions): Promise<StartedServer> {
         res.status(404).json({ error: "Plugin not found" });
         return;
       }
-      next(err);
+      // 画面で原因が分かるよう、ローダーのメッセージを JSON で返す
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ error: message });
     }
   });
 
