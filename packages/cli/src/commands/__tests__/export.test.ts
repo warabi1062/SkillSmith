@@ -74,6 +74,7 @@ describe("export コマンド", () => {
       success: true,
       exportedDir: "/tmp/output",
       writtenFiles: [".claude-plugin/plugin.json", "skills/my-skill/SKILL.md"],
+      removedFiles: [],
       skippedFiles: [],
       errors: [],
       validationErrors: [],
@@ -151,6 +152,7 @@ describe("export コマンド", () => {
       success: true,
       exportedDir: "/tmp/output",
       writtenFiles: [],
+      removedFiles: [],
       skippedFiles: [],
       errors: [],
       validationErrors: [],
@@ -187,6 +189,7 @@ describe("export コマンド", () => {
       success: true,
       exportedDir: "/tmp/output",
       writtenFiles: ["skills/a/SKILL.md"],
+      removedFiles: ["skills/b/SKILL.md"],
       skippedFiles: [],
       errors: [],
       validationErrors: [],
@@ -211,6 +214,7 @@ describe("export コマンド", () => {
       const parsed = JSON.parse(stdoutData.join(""));
       expect(parsed.ok).toBe(true);
       expect(parsed.data.writtenFiles).toContain("skills/a/SKILL.md");
+      expect(parsed.data.removedFiles).toEqual(["skills/b/SKILL.md"]);
     } finally {
       cleanup();
     }
@@ -230,6 +234,7 @@ describe("export コマンド", () => {
       success: false,
       exportedDir: "",
       writtenFiles: [],
+      removedFiles: [],
       skippedFiles: [],
       errors: ["Write failed"],
       validationErrors: [],
@@ -289,6 +294,7 @@ describe("export コマンド", () => {
       success: true,
       exportedDir: "/tmp/output",
       writtenFiles: ["hooks/hooks.json"],
+      removedFiles: [],
       skippedFiles: [],
       errors: [],
       validationErrors: [
@@ -332,6 +338,7 @@ describe("export コマンド", () => {
       success: true,
       exportedDir: "/tmp/output",
       writtenFiles: [],
+      removedFiles: [],
       skippedFiles: [],
       errors: [],
       validationErrors: [],
